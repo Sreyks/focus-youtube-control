@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>Фокус — вход</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 360px; margin: 80px auto; padding: 0 16px; }
+        input { width: 100%; padding: 10px; font-size: 16px; margin-bottom: 12px; box-sizing: border-box; }
+        button { width: 100%; padding: 10px; font-size: 16px; }
+        .error { color: #c0392b; margin-bottom: 12px; }
+    </style>
+</head>
+<body>
+    <h2>Фокус</h2>
+    {% if error %}<div class="error">{{ error }}</div>{% endif %}
+    <form method="post">
+        <input type="password" name="password" placeholder="Пароль администратора" autofocus>
+        <button type="submit">Войти</button>
+    </form>
+</body>
+</html>

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Фокус</string>
+    <string name="accessibility_service_description">Фокус следит за YouTube, чтобы закрывать шортсы по расписанию, заданному с компьютера.</string>
+</resources>

@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>·</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <div class="topbar">
+        <button class="icon-btn" id="burgerBtn" title="Меню">☰</button>
+        <div class="topbar-spacer"></div>
+        <button class="icon-btn" id="refreshBtn" title="Обновить">⟳</button>
+        <button class="pill-btn primary" id="inviteBtn">+ Пользователь</button>
+    </div>
+
+    <div class="layout">
+        <div class="drawer" id="drawer"></div>
+        <div class="main" id="main">
+            <div class="empty-state">Выберите человека слева</div>
+        </div>
+    </div>
+
+    <div id="modalRoot"></div>
+
+    <script>
+    const KIND_LABELS = {{ kind_labels | tojson }};
+    const KIND_ORDER = ["shorts", "video"];
+    const RADIUS = 60;
+    const CIRC = 2 * Math.PI * RADIUS;
+
+    let users = [];
+    let selectedId = null;
+
+    async function api(path, options) {
+        const res = await fetch(path, Object.assign({
+            headers: { "Content-Type": "application/json" }
+        }, options));
+        if (!res.ok) throw new Error("request failed: " + res.status);
+        return res.json();
+    }
+
+    function fmtTime(seconds) {
+        if (seconds === null || seconds === undefined) return "∞";
+        seconds = Math.max(0, seconds);
+        const m = Math.floor(seconds / 60);
+        const s = seconds % 60;
+        return m + ":" + String(s).padStart(2, "0");
+    }
+
+    function initials(name) {
+        return (name || "?").trim().slice(0, 1).toUpperCase();
+    }
+
+    function renderDrawer() {
+        const drawer = document.getElementById("drawer");
+        drawer.innerHTML = "";
+        if (users.length === 0) {
+            const empty = document.createElement("div");
+            empty.className = "drawer-item";
+            empty.style.color = "var(--ink-soft)";
+            empty.textContent = "Пока никого нет";
+            drawer.appendChild(empty);
+        }
+        users.forEach(u => {
+            const item = document.createElement("div");
+            item.className = "drawer-item" + (u.tg_id === selectedId ? " active" : "");
+            item.innerHTML = `<div class="drawer-avatar">${initials(u.name)}</div><div>${u.name}</div>`;
+            item.onclick = () => selectUser(u.tg_id);
+            drawer.appendChild(item);
+        });
+    }
+
+    function ringSvg(id, fraction, color) {
+        const offset = CIRC * (1 - fraction);
+        return `
+        <div class="ring-wrap">
+            <svg width="140" height="140" viewBox="0 0 140 140">
+                <circle class="ring-bg" cx="70" cy="70" r="${RADIUS}"></circle>
+                <circle class="ring-fg" id="${id}" cx="70" cy="70" r="${RADIUS}"
+                    style="stroke:${color}; stroke-dasharray:${CIRC}; stroke-dashoffset:${offset};"></circle>
+            </svg>
+            <div class="ring-center" id="${id}-center"></div>
+        </div>`;
+    }
+
+    function cardHtml(user, kind) {
+        const s = user.status[kind];
+        const total = s.budget_minutes * 60;
+        const fraction = s.unlimited ? 1 : (total > 0 ? Math.max(0, Math.min(1, s.remaining_seconds / total)) : 0);
+        const color = s.unlimited ? "#0f0f0f" : (s.blocked ? "#cccccc" : "#ff0000");
+        const ringId = "ring-" + kind + "-" + user.tg_id;
+
+        return `
+        <div class="card fade-in">
+            <div class="card-title">${KIND_LABELS[kind]}</div>
+            ${ringSvg(ringId, fraction, color)}
+            <div class="row">
+                <button class="pill-btn small ghost" onclick="bonus(${user.tg_id}, '${kind}', 10)">+10 мин</button>
+                <button class="pill-btn small ghost" onclick="bonus(${user.tg_id}, '${kind}', 20)">+20 мин</button>
+                <button class="pill-btn small ghost" onclick="bonus(${user.tg_id}, '${kind}', 30)">+30 мин</button>
+            </div>
+            <div class="budget-edit">
+                <span style="font-size:13px;color:var(--ink-soft);">в день:</span>
+                <input type="number" min="0" value="${s.budget_minutes}" id="budget-${kind}-${user.tg_id}">
+                <button class="pill-btn small ghost" onclick="saveBudget(${user.tg_id}, '${kind}')">✓</button>
+            </div>
+            <div class="toggle-row">
+                <span>Безлимит</span>
+                <button class="switch ${s.unlimited ? 'on' : ''}" onclick="toggleUnlimited(${user.tg_id}, '${kind}', ${!s.unlimited})"></button>
+            </div>
+            <button class="pill-btn small ${s.blocked && !s.unlimited ? 'primary' : 'ghost'}"
+                onclick="toggleBlock(${user.tg_id}, '${kind}', ${!s.blocked})">
+                ${s.blocked && !s.unlimited ? "Снять блокировку" : "Заблокировать до конца дня"}
+            </button>
+        </div>`;
+    }
+
+    function renderMain() {
+        const main = document.getElementById("main");
+        const user = users.find(u => u.tg_id === selectedId);
+        if (!user) {
+            main.innerHTML = `<div class="empty-state">Выберите человека слева</div>`;
+            return;
+        }
+        main.innerHTML = `
+            <div class="user-header">${user.name}</div>
+            <div class="user-sub">${user.username ? "@" + user.username : ""}</div>
+            <div class="cards">
+                ${KIND_ORDER.map(k => cardHtml(user, k)).join("")}
+            </div>
+        `;
+        KIND_ORDER.forEach(k => {
+            const s = user.status[k];
+            const center = document.getElementById("ring-" + k + "-" + user.tg_id + "-center");
+            if (center) {
+                center.innerHTML = s.unlimited
+                    ? "∞"
+                    : `${fmtTime(s.remaining_seconds)}<small>мин:сек</small>`;
+            }
+        });
+    }
+
+    function selectUser(id) {
+        selectedId = id;
+        renderDrawer();
+        renderMain();
+    }
+
+    async function loadUsers(keepSelection) {
+        const data = await api("/api/users");
+        users = data;
+        if (!keepSelection && users.length && selectedId === null) {
+            selectedId = users[0].tg_id;
+        }
+        renderDrawer();
+        renderMain();
+    }
+
+    async function withSpinner(btnEvent, fn) {
+        const target = btnEvent && btnEvent.target;
+        const original = target ? target.innerHTML : null;
+        if (target) target.innerHTML = '<span class="spinner"></span>';
+        try {
+            await fn();
+        } finally {
+            if (target) target.innerHTML = original;
+        }
+    }
+
+    async function bonus(tgId, kind, minutes) {
+        await api(`/api/user/${tgId}/bonus`, { method: "POST", body: JSON.stringify({ kind, minutes }) });
+        await loadUsers(true);
+    }
+
+    async function saveBudget(tgId, kind) {
+        const input = document.getElementById(`budget-${kind}-${tgId}`);
+        const minutes = parseInt(input.value, 10) || 0;
+        await api(`/api/user/${tgId}/budget`, { method: "POST", body: JSON.stringify({ kind, minutes }) });
+        await loadUsers(true);
+    }
+
+    async function toggleUnlimited(tgId, kind, enabled) {
+        await api(`/api/user/${tgId}/unlimited`, { method: "POST", body: JSON.stringify({ kind, enabled }) });
+        await loadUsers(true);
+    }
+
+    async function toggleBlock(tgId, kind, enabled) {
+        await api(`/api/user/${tgId}/block`, { method: "POST", body: JSON.stringify({ kind, enabled }) });
+        await loadUsers(true);
+    }
+
+    document.getElementById("burgerBtn").onclick = () => {
+        document.getElementById("drawer").classList.toggle("collapsed");
+    };
+
+    document.getElementById("refreshBtn").onclick = (e) => withSpinner(e, () => loadUsers(true));
+
+    document.getElementById("inviteBtn").onclick = () => {
+        const root = document.getElementById("modalRoot");
+        root.innerHTML = `
+        <div class="modal-backdrop" id="modalBackdrop">
+            <div class="modal">
+                <input type="text" id="inviteName" placeholder="Имя человека" autofocus>
+                <div id="inviteResult"></div>
+                <div class="modal-actions">
+                    <button class="pill-btn ghost" id="modalCancel">Отмена</button>
+                    <button class="pill-btn primary" id="modalCreate">Создать</button>
+                </div>
+            </div>
+        </div>`;
+        document.getElementById("modalBackdrop").onclick = (e) => {
+            if (e.target.id === "modalBackdrop") root.innerHTML = "";
+        };
+        document.getElementById("modalCancel").onclick = () => { root.innerHTML = ""; };
+        document.getElementById("modalCreate").onclick = async (e) => {
+            const name = document.getElementById("inviteName").value.trim();
+            if (!name) return;
+            await withSpinner(e, async () => {
+                const data = await api("/api/invite", { method: "POST", body: JSON.stringify({ name }) });
+                document.getElementById("inviteResult").innerHTML =
+                    `<div class="invite-result">${data.link ? data.link : data.code}</div>`;
+            });
+            await loadUsers(true);
+        };
+    };
+
+    loadUsers(false);
+    </script>
+</body>
+</html>

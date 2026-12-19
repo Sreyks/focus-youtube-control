@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <title>Фокус — управление</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: system-ui, sans-serif; max-width: 420px; margin: 40px auto; padding: 0 16px; }
+        .status { padding: 16px; border-radius: 8px; margin-bottom: 20px; font-weight: bold; }
+        .blocked { background: #fde3e3; color: #922; }
+        .unlocked { background: #e3fde6; color: #262; }
+        button { width: 100%; padding: 12px; font-size: 16px; margin-bottom: 10px; }
+        form { margin: 0; }
+        .row { display: flex; gap: 8px; margin-bottom: 10px; }
+        .row button { flex: 1; }
+        .block { border: 1px solid #ddd; border-radius: 8px; padding: 14px; margin-bottom: 16px; }
+        .block h3 { margin-top: 0; font-size: 15px; }
+        input[type=number] { width: 80px; padding: 8px; font-size: 16px; }
+        a { color: #666; font-size: 14px; }
+    </style>
+</head>
+<body>
+    <h2>Фокус — управление</h2>
+
+    {% if blocked %}
+        <div class="status blocked">Шортсы заблокированы до конца дня</div>
+    {% else %}
+        <div class="status unlocked">Осталось сегодня: {{ remaining_minutes }} мин {{ remaining_seconds_part }} сек</div>
+    {% endif %}
+
+    <div class="block">
+        <h3>Суточный бюджет</h3>
+        <form method="post">
+            <input type="hidden" name="action" value="set_budget">
+            <input type="number" name="budget_minutes" value="{{ budget_minutes }}" min="0"> мин/день
+            <button type="submit" style="width:auto; display:inline; padding:8px 14px; margin-left:8px;">Сохранить</button>
+        </form>
+        {% if bonus_minutes %}<p style="font-size:13px;color:#666;">Сегодня уже добавлено бонусом: {{ bonus_minutes }} мин</p>{% endif %}
+    </div>
+
+    <div class="block">
+        <h3>Добавить времени на сегодня</h3>
+        <div class="row">
+            <form method="post"><input type="hidden" name="action" value="add_bonus"><input type="hidden" name="minutes" value="10"><button>+10 мин</button></form>
+            <form method="post"><input type="hidden" name="action" value="add_bonus"><input type="hidden" name="minutes" value="20"><button>+20 мин</button></form>
+            <form method="post"><input type="hidden" name="action" value="add_bonus"><input type="hidden" name="minutes" value="30"><button>+30 мин</button></form>
+        </div>
+    </div>
+
+    <div class="block">
+        <h3>Ручное управление</h3>
+        {% if force_blocked %}
+            <form method="post"><input type="hidden" name="action" value="unblock_now"><button>Снять ручную блокировку</button></form>
+        {% else %}
+            <form method="post"><input type="hidden" name="action" value="block_now"><button>Заблокировать до конца дня</button></form>
+        {% endif %}
+    </div>
+
+    <h3>Недавние переходы на YouTube (браузер)</h3>
+    {% if activity %}
+        <ul style="padding-left: 18px; font-size: 13px; color: #444;">
+        {% for item in activity %}
+            <li>{{ item.ts }} — <a href="{{ item.url }}" target="_blank">{{ item.url }}</a></li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p style="font-size: 13px; color: #888;">Пока пусто — расширение в браузере ещё не присылало данные.</p>
+    {% endif %}
+
+    <p><a href="/logout">Выйти</a></p>
+</body>
+</html>
